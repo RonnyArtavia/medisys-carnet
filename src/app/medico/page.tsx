@@ -115,7 +115,7 @@ export default function MedicoDashboard() {
                 <PacienteCard
                   key={paciente.id}
                   paciente={paciente}
-                  baseUrl="/medico/pacientes"
+                  baseUrl="/medico/paciente-detalle"
                 />
               ))}
             </div>
@@ -141,7 +141,7 @@ export default function MedicoDashboard() {
                 <PacienteCard
                   key={paciente.id}
                   paciente={paciente}
-                  baseUrl="/medico/pacientes"
+                  baseUrl="/medico/paciente-detalle"
                 />
               ))}
             </div>

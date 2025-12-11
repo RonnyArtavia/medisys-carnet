@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useCallback, ReactNode, useEffect } from 'react';
 import {
   Paciente,
   PacientesState,
@@ -40,12 +40,56 @@ interface PacientesProviderProps {
   children: ReactNode;
 }
 
+const STORAGE_KEY = 'medisys-pacientes';
+
+// Función para deserializar fechas
+function deserializePacientes(pacientes: any[]): Paciente[] {
+  return pacientes.map(p => ({
+    ...p,
+    fechaIngreso: new Date(p.fechaIngreso),
+    fechaActualizacion: new Date(p.fechaActualizacion),
+    fechaEmisionCarnet: p.fechaEmisionCarnet ? new Date(p.fechaEmisionCarnet) : undefined,
+    fechaVencimientoCarnet: p.fechaVencimientoCarnet ? new Date(p.fechaVencimientoCarnet) : undefined,
+    historial: p.historial.map((h: any) => ({
+      ...h,
+      fecha: new Date(h.fecha)
+    }))
+  }));
+}
+
 export function PacientesProvider({ children }: PacientesProviderProps) {
   const [state, setState] = useState<PacientesState>({
     pacientes: [...mockPacientes],
     filtros: { estado: 'todos', busqueda: '', tipoCarnet: 'todos' },
-    isLoading: false
+    isLoading: true
   });
+
+  // Cargar pacientes desde localStorage al iniciar
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (stored) {
+        const pacientes = deserializePacientes(JSON.parse(stored));
+        setState(prev => ({ ...prev, pacientes, isLoading: false }));
+      } else {
+        setState(prev => ({ ...prev, isLoading: false }));
+      }
+    } catch (error) {
+      console.error('Error loading pacientes:', error);
+      setState(prev => ({ ...prev, isLoading: false }));
+    }
+  }, []);
+
+  // Guardar pacientes en localStorage cuando cambien
+  useEffect(() => {
+    if (!state.isLoading) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.pacientes));
+      } catch (error) {
+        console.error('Error saving pacientes:', error);
+      }
+    }
+  }, [state.pacientes, state.isLoading]);
 
   // Obtener paciente por ID
   const getPacienteById = useCallback((id: string): Paciente | undefined => {

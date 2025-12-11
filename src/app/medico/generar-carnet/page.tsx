@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useRef } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useState, useRef, useEffect, Suspense } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
@@ -12,28 +12,36 @@ import { CarnetPreview } from '@/components/carnet';
 import { Button } from '@/components/ui';
 import { CarnetData, TIPOS_CARNET_CONFIG } from '@/types';
 
-export default function GenerarCarnetPage() {
-  const params = useParams();
+function GenerarCarnetContent() {
+  const searchParams = useSearchParams();
   const router = useRouter();
   const { usuario } = useAuth();
-  const { getPacienteById, actualizarEstado } = usePacientes();
+  const { getPacienteById, actualizarEstado, actualizarPaciente } = usePacientes();
   const carnetRef = useRef<HTMLDivElement>(null);
 
-  const paciente = getPacienteById(params.id as string);
+  const id = searchParams.get('id');
+  const paciente = id ? getPacienteById(id) : null;
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
 
-  if (!paciente || paciente.estado !== 'aprobado') {
+  // Validate paciente on mount/change
+  useEffect(() => {
+    if (!id || !paciente || paciente.estado !== 'aprobado') {
+      // Component will render error state below
+    }
+  }, [id, paciente]);
+
+  if (!id || !paciente || paciente.estado !== 'aprobado') {
     return (
       <DashboardLayout allowedRoles={['medico']}>
         <div className="text-center py-12">
           <h2 className="text-xl font-semibold text-gray-900 mb-2">
-            {!paciente ? 'Paciente no encontrado' : 'Paciente no aprobado'}
+            {!id || !paciente ? 'Paciente no encontrado' : 'Paciente no aprobado'}
           </h2>
           <p className="text-gray-600 mb-4">
-            {!paciente
+            {!id || !paciente
               ? 'El paciente que busca no existe.'
               : 'El paciente debe estar aprobado para generar el carnet.'}
           </p>
@@ -188,6 +196,13 @@ export default function GenerarCarnetPage() {
 
     await new Promise(resolve => setTimeout(resolve, 300));
 
+    // Guardar las fechas del carnet en el paciente
+    actualizarPaciente(paciente.id, {
+      fechaEmisionCarnet: fechaEmision,
+      fechaVencimientoCarnet: fechaVencimiento
+    });
+
+    // Actualizar estado a completado
     actualizarEstado(
       paciente.id,
       'completado',
@@ -212,7 +227,7 @@ export default function GenerarCarnetPage() {
           </li>
           <li className="text-gray-400">/</li>
           <li>
-            <Link href={`/medico/pacientes/${paciente.id}`} className="text-gray-500 hover:text-gray-700">
+            <Link href={`/medico/paciente-detalle?id=${paciente.id}`} className="text-gray-500 hover:text-gray-700">
               {paciente.cedula}
             </Link>
           </li>
@@ -316,7 +331,7 @@ export default function GenerarCarnetPage() {
           </div>
 
           {/* Volver */}
-          <Link href={`/medico/pacientes/${paciente.id}`}>
+          <Link href={`/medico/paciente-detalle?id=${paciente.id}`}>
             <Button variant="outline" className="w-full">
               <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -327,5 +342,19 @@ export default function GenerarCarnetPage() {
         </div>
       </div>
     </DashboardLayout>
+  );
+}
+
+export default function GenerarCarnetPage() {
+  return (
+    <Suspense fallback={
+      <DashboardLayout allowedRoles={['medico']}>
+        <div className="flex items-center justify-center py-12">
+          <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+        </div>
+      </DashboardLayout>
+    }>
+      <GenerarCarnetContent />
+    </Suspense>
   );
 }

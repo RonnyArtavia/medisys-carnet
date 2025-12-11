@@ -73,7 +73,7 @@ export default function PacienteCard({
       {showActions && (
         <div className="mt-4 pt-3 border-t border-gray-100 flex justify-end">
           <Link
-            href={`${baseUrl}/${paciente.id}`}
+            href={`${baseUrl}?id=${paciente.id}`}
             className="inline-flex items-center gap-1 text-sm text-blue-600 hover:text-blue-700 font-medium"
           >
             Ver detalle

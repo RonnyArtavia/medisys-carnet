@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useCallback, ReactNode, useEffect } from 'react';
 import { AuthState, UsuarioSistema, RolUsuario } from '@/types';
 import { getUsuarioPorRol } from '@/data/mockUsuarios';
 
@@ -15,12 +15,34 @@ interface AuthProviderProps {
   children: ReactNode;
 }
 
+const STORAGE_KEY = 'medisys-auth';
+
 export function AuthProvider({ children }: AuthProviderProps) {
   const [state, setState] = useState<AuthState>({
     usuario: null,
     isAuthenticated: false,
-    isLoading: false
+    isLoading: true
   });
+
+  // Cargar sesión desde localStorage al iniciar
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (stored) {
+        const { usuario } = JSON.parse(stored);
+        setState({
+          usuario,
+          isAuthenticated: true,
+          isLoading: false
+        });
+      } else {
+        setState(prev => ({ ...prev, isLoading: false }));
+      }
+    } catch (error) {
+      console.error('Error loading auth state:', error);
+      setState(prev => ({ ...prev, isLoading: false }));
+    }
+  }, []);
 
   const login = useCallback(async (rol: RolUsuario): Promise<boolean> => {
     setState(prev => ({ ...prev, isLoading: true }));
@@ -31,11 +53,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const usuario = getUsuarioPorRol(rol);
 
     if (usuario) {
-      setState({
+      const newState = {
         usuario,
         isAuthenticated: true,
         isLoading: false
-      });
+      };
+      setState(newState);
+      // Guardar en localStorage
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ usuario }));
       return true;
     }
 
@@ -49,6 +74,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       isAuthenticated: false,
       isLoading: false
     });
+    // Limpiar localStorage
+    localStorage.removeItem(STORAGE_KEY);
   }, []);
 
   return (

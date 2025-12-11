@@ -1,26 +1,26 @@
 'use client';
 
-import { useState, useRef } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useState, useRef, useEffect, Suspense } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { DashboardLayout } from '@/components/layout';
 import { usePacientes } from '@/context/PacientesContext';
 import { useAuth } from '@/context/AuthContext';
 import { EstadoBadge, HistorialCambios } from '@/components/pacientes';
 import { Button } from '@/components/ui';
-import { EstadoPaciente, ESTADOS_CONFIG, TIPOS_CARNET_CONFIG } from '@/types';
+import { TIPOS_CARNET_CONFIG } from '@/types';
 import { formatDate } from '@/lib/utils';
 
-export default function PacienteDetallePage() {
-  const params = useParams();
+function MedicoPacienteDetalleContent() {
+  const searchParams = useSearchParams();
   const router = useRouter();
   const { usuario } = useAuth();
-  const { getPacienteById, actualizarEstado, actualizarObservaciones, actualizarPaciente } = usePacientes();
+  const { getPacienteById, actualizarEstado, actualizarPaciente } = usePacientes();
 
-  const paciente = getPacienteById(params.id as string);
+  const id = searchParams.get('id');
+  const paciente = id ? getPacienteById(id) : null;
 
   const [observacion, setObservacion] = useState('');
-  const [observacionesPaciente, setObservacionesPaciente] = useState(paciente?.observaciones || '');
   const [isUpdating, setIsUpdating] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editedData, setEditedData] = useState({
@@ -34,9 +34,24 @@ export default function PacienteDetallePage() {
   });
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  if (!paciente) {
+  // Update editedData when paciente changes
+  useEffect(() => {
+    if (paciente) {
+      setEditedData({
+        nombre: paciente.nombre || '',
+        apellidos: paciente.apellidos || '',
+        cedula: paciente.cedula || '',
+        telefono: paciente.telefono || '',
+        email: paciente.email || '',
+        direccion: paciente.direccion || '',
+        foto: paciente.foto || ''
+      });
+    }
+  }, [paciente]);
+
+  if (!id || !paciente) {
     return (
-      <DashboardLayout allowedRoles={['asistente']}>
+      <DashboardLayout allowedRoles={['medico']}>
         <div className="text-center py-12">
           <h2 className="text-xl font-semibold text-gray-900 mb-2">
             Paciente no encontrado
@@ -44,8 +59,8 @@ export default function PacienteDetallePage() {
           <p className="text-gray-600 mb-4">
             El paciente que busca no existe o fue eliminado.
           </p>
-          <Link href="/asistente/pacientes">
-            <Button>Volver a la lista</Button>
+          <Link href="/medico">
+            <Button>Volver al dashboard</Button>
           </Link>
         </div>
       </DashboardLayout>
@@ -54,31 +69,44 @@ export default function PacienteDetallePage() {
 
   const tipoConfig = TIPOS_CARNET_CONFIG[paciente.tipoCarnet];
 
-  const handleCambiarEstado = async (nuevoEstado: EstadoPaciente) => {
+  const handleAprobar = async () => {
     if (!usuario) return;
 
     setIsUpdating(true);
-
-    // Simular delay
     await new Promise(resolve => setTimeout(resolve, 300));
 
     actualizarEstado(
       paciente.id,
-      nuevoEstado,
+      'aprobado',
       usuario.id,
       usuario.nombre,
-      observacion || undefined
+      observacion || 'Aprobado para emisión de carnet'
     );
 
     setObservacion('');
     setIsUpdating(false);
   };
 
-  const handleGuardarObservaciones = async () => {
+  const handleRechazar = async () => {
+    if (!usuario || !observacion.trim()) {
+      alert('Debe indicar el motivo del rechazo');
+      return;
+    }
+
     setIsUpdating(true);
     await new Promise(resolve => setTimeout(resolve, 300));
-    actualizarObservaciones(paciente.id, observacionesPaciente);
+
+    actualizarEstado(
+      paciente.id,
+      'pendiente',
+      usuario.id,
+      usuario.nombre,
+      `Rechazado: ${observacion}`
+    );
+
+    setObservacion('');
     setIsUpdating(false);
+    router.push('/medico');
   };
 
   const handleFotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -112,24 +140,18 @@ export default function PacienteDetallePage() {
     setIsEditing(false);
   };
 
-  // Determinar qué estados puede cambiar el asistente
-  const estadosPermitidos: EstadoPaciente[] = ['en_proceso', 'pendiente', 'cancelado', 'finalizado'];
-  const puedeEditar = paciente.estado !== 'completado';
+  const puedeAprobar = paciente.estado === 'finalizado';
+  const puedeGenerarCarnet = paciente.estado === 'aprobado';
+  const puedeEditar = paciente.estado === 'finalizado' || paciente.estado === 'aprobado';
 
   return (
-    <DashboardLayout allowedRoles={['asistente']}>
+    <DashboardLayout allowedRoles={['medico']}>
       {/* Breadcrumb */}
       <nav className="mb-6">
         <ol className="flex items-center gap-2 text-sm">
           <li>
-            <Link href="/asistente" className="text-gray-500 hover:text-gray-700">
+            <Link href="/medico" className="text-gray-500 hover:text-gray-700">
               Dashboard
-            </Link>
-          </li>
-          <li className="text-gray-400">/</li>
-          <li>
-            <Link href="/asistente/pacientes" className="text-gray-500 hover:text-gray-700">
-              Pacientes
             </Link>
           </li>
           <li className="text-gray-400">/</li>
@@ -240,14 +262,14 @@ export default function PacienteDetallePage() {
                         <h1 className="text-2xl font-bold text-gray-900">
                           {paciente.nombre} {paciente.apellidos}
                         </h1>
-                        <p className="text-gray-600">{paciente.cedula}</p>
+                        <p className="text-gray-600 text-lg">{paciente.cedula}</p>
                       </div>
                     )}
                   </div>
                   <EstadoBadge estado={paciente.estado} size="lg" />
                 </div>
 
-                <div className="mt-4 grid grid-cols-2 gap-4 text-sm">
+                <div className="mt-6 grid grid-cols-2 gap-4 text-sm">
                   <div>
                     <span className="text-gray-500">Teléfono:</span>
                     {isEditing ? (
@@ -289,7 +311,10 @@ export default function PacienteDetallePage() {
                   </div>
                   <div>
                     <span className="text-gray-500">Tipo de Carnet:</span>
-                    <p className={`font-medium ${tipoConfig.color}`}>{tipoConfig.label}</p>
+                    <div className="flex items-center gap-2 mt-1">
+                      <div className={`w-4 h-4 rounded ${paciente.tipoCarnet === 'verde' ? 'bg-green-500' : 'bg-gray-200 border border-gray-300'}`}></div>
+                      <p className={`font-medium ${tipoConfig.color}`}>{tipoConfig.label}</p>
+                    </div>
                   </div>
                   <div>
                     <span className="text-gray-500">Fecha de Ingreso:</span>
@@ -314,124 +339,143 @@ export default function PacienteDetallePage() {
                     </Button>
                   </div>
                 )}
-              </div>
-            </div>
-          </div>
 
-          {/* Observaciones */}
-          <div className="bg-white rounded-lg border border-gray-200 p-6">
-            <h2 className="font-semibold text-gray-900 mb-4">Observaciones del Paciente</h2>
-            <textarea
-              value={observacionesPaciente}
-              onChange={(e) => setObservacionesPaciente(e.target.value)}
-              rows={3}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              placeholder="Agregue observaciones sobre el paciente..."
-            />
-            <div className="mt-3 flex justify-end">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleGuardarObservaciones}
-                isLoading={isUpdating}
-              >
-                Guardar Observaciones
-              </Button>
+                {!isEditing && paciente.observaciones && (
+                  <div className="mt-4 p-3 bg-gray-50 rounded-lg">
+                    <span className="text-sm text-gray-500">Observaciones:</span>
+                    <p className="text-sm text-gray-700 mt-1">{paciente.observaciones}</p>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
           {/* Historial */}
           <div className="bg-white rounded-lg border border-gray-200 p-6">
-            <h2 className="font-semibold text-gray-900 mb-4">Historial de Cambios</h2>
+            <h2 className="font-semibold text-gray-900 mb-4">Historial del Trámite</h2>
             <HistorialCambios historial={paciente.historial} />
           </div>
         </div>
 
         {/* Columna lateral - Acciones */}
         <div className="space-y-6">
-          {/* Cambiar estado */}
-          <div className="bg-white rounded-lg border border-gray-200 p-6">
-            <h2 className="font-semibold text-gray-900 mb-4">Cambiar Estado</h2>
+          {/* Acciones de aprobación */}
+          {puedeAprobar && (
+            <div className="bg-white rounded-lg border border-gray-200 p-6">
+              <h2 className="font-semibold text-gray-900 mb-4">Aprobación Médica</h2>
 
-            <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Observación del cambio (opcional)
-              </label>
-              <textarea
-                value={observacion}
-                onChange={(e) => setObservacion(e.target.value)}
-                rows={2}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                placeholder="Motivo del cambio..."
-              />
-            </div>
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Observación médica (requerida para rechazo)
+                </label>
+                <textarea
+                  value={observacion}
+                  onChange={(e) => setObservacion(e.target.value)}
+                  rows={3}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  placeholder="Observaciones del médico..."
+                />
+              </div>
 
-            <div className="space-y-2">
-              {estadosPermitidos.map((estado) => {
-                const config = ESTADOS_CONFIG[estado];
-                const isActual = paciente.estado === estado;
-
-                return (
-                  <button
-                    key={estado}
-                    onClick={() => handleCambiarEstado(estado)}
-                    disabled={isActual || isUpdating}
-                    className={`w-full p-3 rounded-lg border text-left transition-all ${
-                      isActual
-                        ? 'border-gray-300 bg-gray-50 cursor-not-allowed'
-                        : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className={`font-medium ${isActual ? 'text-gray-400' : config.color}`}>
-                        {config.label}
-                      </span>
-                      {isActual && (
-                        <span className="text-xs text-gray-400">Actual</span>
-                      )}
-                    </div>
-                    <p className="text-xs text-gray-500 mt-0.5">{config.descripcion}</p>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Botón destacado para Finalizar */}
-            {paciente.estado !== 'finalizado' && paciente.estado !== 'aprobado' && paciente.estado !== 'completado' && paciente.estado !== 'cancelado' && (
-              <div className="mt-4 pt-4 border-t border-gray-200">
+              <div className="space-y-3">
                 <Button
-                  className="w-full"
-                  onClick={() => handleCambiarEstado('finalizado')}
+                  className="w-full bg-green-600 hover:bg-green-700"
+                  onClick={handleAprobar}
                   isLoading={isUpdating}
                 >
-                  <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                   </svg>
-                  Marcar como Finalizado
+                  Aprobar Emisión
                 </Button>
-                <p className="text-xs text-gray-500 text-center mt-2">
-                  Enviar al médico para aprobación
-                </p>
-              </div>
-            )}
-          </div>
 
-          {/* Acciones rápidas */}
-          <div className="bg-white rounded-lg border border-gray-200 p-6">
-            <h2 className="font-semibold text-gray-900 mb-4">Acciones</h2>
-            <div className="space-y-2">
-              <Link href="/asistente/pacientes" className="block">
-                <Button variant="outline" className="w-full">
-                  <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                <Button
+                  variant="outline"
+                  className="w-full text-red-600 border-red-300 hover:bg-red-50"
+                  onClick={handleRechazar}
+                  isLoading={isUpdating}
+                >
+                  <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                   </svg>
-                  Volver a la lista
+                  Rechazar (Devolver)
+                </Button>
+              </div>
+
+              <p className="text-xs text-gray-500 text-center mt-3">
+                Al rechazar, el trámite vuelve al asistente
+              </p>
+            </div>
+          )}
+
+          {/* Generar carnet */}
+          {puedeGenerarCarnet && (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 bg-emerald-100 rounded-lg flex items-center justify-center">
+                  <svg className="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
+                  </svg>
+                </div>
+                <div>
+                  <h2 className="font-semibold text-emerald-900">Paciente Aprobado</h2>
+                  <p className="text-sm text-emerald-700">Listo para generar carnet</p>
+                </div>
+              </div>
+
+              <Link href={`/medico/generar-carnet?id=${paciente.id}`}>
+                <Button className="w-full">
+                  <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2" />
+                  </svg>
+                  Generar Carnet
                 </Button>
               </Link>
             </div>
+          )}
+
+          {/* Estado completado */}
+          {paciente.estado === 'completado' && (
+            <div className="bg-green-50 border border-green-200 rounded-lg p-6 text-center">
+              <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-3">
+                <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+              </div>
+              <h3 className="font-semibold text-green-900">Trámite Completado</h3>
+              <p className="text-sm text-green-700 mt-1">
+                El carnet ya fue impreso y entregado
+              </p>
+            </div>
+          )}
+
+          {/* Volver */}
+          <div className="bg-white rounded-lg border border-gray-200 p-6">
+            <Link href="/medico">
+              <Button variant="outline" className="w-full">
+                <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                </svg>
+                Volver al Dashboard
+              </Button>
+            </Link>
           </div>
         </div>
       </div>
     </DashboardLayout>
+  );
+}
+
+export default function MedicoPacienteDetallePage() {
+  return (
+    <Suspense fallback={
+      <DashboardLayout allowedRoles={['medico']}>
+        <div className="flex items-center justify-center py-12">
+          <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+        </div>
+      </DashboardLayout>
+    }>
+      <MedicoPacienteDetalleContent />
+    </Suspense>
   );
 }

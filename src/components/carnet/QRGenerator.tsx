@@ -9,8 +9,9 @@ interface QRGeneratorProps {
 }
 
 export default function QRGenerator({ data, size = 100 }: QRGeneratorProps) {
-  // Convertir los datos a JSON string para el QR
-  const qrValue = JSON.stringify(data);
+  // Usar solo la URL de verificación para el QR
+  // Esto hace que el QR sea escaneable por cualquier app de QR
+  const qrValue = data.verificacion;
 
   return (
     <div className="inline-block p-2 bg-white rounded">

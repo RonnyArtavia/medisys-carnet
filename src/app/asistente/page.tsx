@@ -122,7 +122,7 @@ export default function AsistenteDashboard() {
                 <PacienteCard
                   key={paciente.id}
                   paciente={paciente}
-                  baseUrl="/asistente/pacientes"
+                  baseUrl="/asistente/paciente-detalle"
                 />
               ))}
             </div>

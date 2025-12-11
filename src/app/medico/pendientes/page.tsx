@@ -67,7 +67,7 @@ export default function MedicoPendientes() {
                 <PacienteCard
                   key={paciente.id}
                   paciente={paciente}
-                  baseUrl="/medico/pacientes"
+                  baseUrl="/medico/paciente-detalle"
                 />
               ))}
             </div>

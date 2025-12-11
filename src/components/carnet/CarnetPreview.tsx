@@ -14,20 +14,27 @@ export default function CarnetPreview({ data, forPrint = false }: CarnetPreviewP
   const fechaEmisionStr = formatDate(data.fechaEmision);
   const fechaVencimientoStr = formatDate(data.fechaVencimiento);
 
-  // Generar datos del QR
+  // Generar hash de verificación
+  const hash = generarHashVerificacion(
+    data.pacienteId,
+    data.cedula,
+    data.fechaEmision.toISOString().split('T')[0]
+  );
+
+  // Generar URL de verificación
+  const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'https://medisys-carnet.web.app';
+  const verificacionUrl = `${baseUrl}/verificar?id=${data.pacienteId}&hash=${hash}`;
+
+  // Generar datos del QR (solo la URL)
   const qrData: QRData = {
-    verificacion: 'https://minsa.gob.pa/verificar',
+    verificacion: verificacionUrl,
     id: data.pacienteId,
     cedula: data.cedula,
     nombre: `${data.nombre} ${data.apellidos}`,
     tipo: data.tipoCarnet,
     emision: data.fechaEmision.toISOString().split('T')[0],
     vencimiento: data.fechaVencimiento.toISOString().split('T')[0],
-    hash: generarHashVerificacion(
-      data.pacienteId,
-      data.cedula,
-      data.fechaEmision.toISOString().split('T')[0]
-    )
+    hash: hash
   };
 
   const isVerde = data.tipoCarnet === 'verde';
@@ -36,7 +43,7 @@ export default function CarnetPreview({ data, forPrint = false }: CarnetPreviewP
 
   return (
     <div
-      className={`w-[400px] bg-white rounded-lg shadow-lg overflow-hidden border-2 ${borderColorClase} ${forPrint ? '' : 'mx-auto'}`}
+      className={`w-full max-w-[400px] bg-white rounded-lg shadow-lg overflow-hidden border-2 ${borderColorClase} ${forPrint ? '' : 'mx-auto'}`}
       id="carnet-preview"
     >
       {/* Header */}

@@ -19,9 +19,9 @@ export default function LoginPage() {
     const success = await login(selectedRol);
 
     if (success) {
-      // Redirigir según el rol
+      // Redirigir según el rol usando window.location para forzar recarga
       const redirectPath = selectedRol === 'medico' ? '/medico' : '/asistente';
-      router.push(redirectPath);
+      window.location.href = redirectPath;
     } else {
       setError('Error al iniciar sesión. Intente nuevamente.');
     }

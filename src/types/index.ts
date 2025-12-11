@@ -157,6 +157,8 @@ export interface Paciente {
   estado: EstadoPaciente;
   fechaIngreso: Date;
   fechaActualizacion: Date;
+  fechaEmisionCarnet?: Date; // Fecha en que se emitió el carnet (cuando se completa)
+  fechaVencimientoCarnet?: Date; // Fecha de vencimiento del carnet
   historial: HistorialCambio[];
   observaciones?: string;
 }
